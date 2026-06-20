@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SuperEnalotto — Generatore Bilanciato</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+    --bg:        #050505;
+    --surface:   #0f0f0f;
+    --border:    #1c1c1c;
+    --text:      #f0f0f0;
+    --muted:     #555;
+    --blue:      #1a73e8;
+    --blue-dim:  rgba(26,115,232,.12);
+    --blue-glow: rgba(26,115,232,.4);
+    --gold:      #FFD700;
+    --gold-dim:  rgba(255,215,0,.1);
+    --gold-glow: rgba(255,215,0,.4);
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle dot grid */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(26,115,232,.06) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+    z-index: 0;
+}
+
+header, main, footer { position: relative; z-index: 1; width: 100%; }
+
+/* ── HEADER ── */
+header {
+    text-align: center;
+    padding: 2.5rem 1rem 1.5rem;
+}
+
+.logo { font-size: 2.8rem; display: block; margin-bottom: .4rem; }
+
+h1 {
+    font-size: clamp(1.9rem, 7vw, 3rem);
+    font-weight: 900;
+    letter-spacing: -1px;
+    background: linear-gradient(130deg, #ffffff 0%, #60a5fa 45%, #FFD700 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+}
+
+.subtitle {
+    font-size: .7rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: .4rem;
+}
+
+/* ── MAIN ── */
+main {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: .5rem 1rem 2.5rem;
+    flex: 1;
+}
+
+/* ── CONTROLS ── */
+.controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.3rem;
+    margin-bottom: 2rem;
+}
+
+.count-row {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+}
+
+.count-lbl {
+    font-size: .72rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.count-ctrl {
+    display: flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+}
+
+.c-btn {
+    width: 46px;
+    height: 46px;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background .15s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+.c-btn:active     { background: #1e1e1e; }
+.c-btn:disabled   { opacity: .28; cursor: default; }
+
+#count-val {
+    font-size: 1.25rem;
+    font-weight: 800;
+    min-width: 30px;
+    text-align: center;
+}
+
+#gen-btn {
+    width: 100%;
+    max-width: 320px;
+    padding: 1.1rem 2rem;
+    font-size: clamp(1rem, 4vw, 1.2rem);
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: #fff;
+    background: linear-gradient(135deg, #1a237e 0%, #1565c0 55%, #1a73e8 100%);
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 4px 24px var(--blue-glow), 0 0 60px rgba(26,115,232,.08);
+    transition: transform .15s, box-shadow .15s;
+    -webkit-tap-highlight-color: transparent;
+}
+#gen-btn:hover    { transform: translateY(-2px); box-shadow: 0 8px 32px var(--blue-glow); }
+#gen-btn:active   { transform: scale(.97); }
+#gen-btn:disabled { opacity: .45; cursor: not-allowed; transform: none !important; }
+
+/* ── RESULTS ── */
+#results { display: flex; flex-direction: column; gap: 1.5rem; }
+
+/* ── CARD ── */
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 1.5rem 1.2rem;
+    animation: fadeUp .35s ease-out;
+}
+
+@keyframes fadeUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.3rem;
+}
+.card-lbl   { font-size: .68rem; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.card-badge {
+    font-size: .63rem;
+    border: 1px solid var(--blue);
+    color: var(--blue);
+    padding: 2px 10px;
+    border-radius: 50px;
+    background: var(--blue-dim);
+}
+
+/* ── BALLS ── */
+.balls-row {
+    display: flex;
+    justify-content: center;
+    gap: clamp(.38rem, 2vw, .7rem);
+    margin-bottom: 1rem;
+}
+
+.ball {
+    --sz: clamp(46px, 13vw, 62px);
+    width: var(--sz);
+    height: var(--sz);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(.9rem, 3.5vw, 1.15rem);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+    background: #080808;
+    border: 2px solid var(--border);
+    color: #2a2a2a;
+    flex-shrink: 0;
+    user-select: none;
+    transition: border-color .1s;
+}
+
+.ball.spin { border-color: #1e3a5f; color: #1e3a5f; }
+
+.ball.done {
+    border-color: var(--blue);
+    color: #fff;
+    background: radial-gradient(circle at 34% 30%,
+        rgba(255,255,255,.18) 0%, #0a1828 50%, #060e18 100%);
+    box-shadow: 0 0 14px var(--blue-glow),
+                inset 0 1px 2px rgba(255,255,255,.08);
+    animation: pop .28s cubic-bezier(.36,.07,.19,.97);
+}
+
+/* superstar variants */
+.ball.ss             { border-color: #2a2000; background: #060500; color: #2a2000; }
+.ball.ss.spin        { border-color: #4a3800; color: #4a3800; }
+.ball.ss.done {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: radial-gradient(circle at 34% 30%,
+        rgba(255,215,0,.2) 0%, #140f00 50%, #0a0800 100%);
+    box-shadow: 0 0 18px var(--gold-glow),
+                inset 0 1px 2px rgba(255,215,0,.12);
+}
+
+@keyframes pop {
+    0%   { transform: scale(1.32); }
+    55%  { transform: scale(.93); }
+    100% { transform: scale(1); }
+}
+
+/* ── SUPERSTAR ROW ── */
+.ss-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .85rem;
+    margin-bottom: 1rem;
+}
+.ss-lbl {
+    font-size: .7rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--gold);
+    opacity: .8;
+}
+
+/* ── META TAGS ── */
+.meta-tags {
+    display: flex;
+    gap: .3rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 1.1rem;
+}
+.mtag {
+    font-size: .58rem;
+    padding: 2px 9px;
+    border-radius: 50px;
+    border: 1px solid currentColor;
+}
+.mtag-f { color: #26c6da; }
+.mtag-r { color: #ff7043; }
+.mtag-m { color: #78909c; }
+.mtag-c { color: #ce93d8; }
+
+/* ── COPY BUTTON ── */
+.copy-btn {
+    width: 100%;
+    padding: .75rem;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    font-size: .88rem;
+    cursor: pointer;
+    transition: all .18s;
+    -webkit-tap-highlight-color: transparent;
+}
+.copy-btn:hover  { border-color: #383838; color: var(--text); background: #141414; }
+.copy-btn:active { transform: scale(.98); }
+.copy-btn.ok     { border-color: #43a047 !important; color: #43a047 !important; }
+
+/* ── FOOTER ── */
+footer {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 1.8rem 1.5rem 2.5rem;
+    border-top: 1px solid var(--border);
+    font-size: .74rem;
+    color: var(--muted);
+    line-height: 1.75;
+}
+footer strong { color: #ff7043; font-weight: 700; }
+footer .prob  { color: #888; font-size: .68rem; }
+
+@media (max-width: 360px) {
+    .balls-row { gap: .3rem; }
+    .ball { --sz: 43px; font-size: .88rem; }
+}
+</style>
+</head>
+<body>
+
+<header>
+    <span class="logo">🎰</span>
+    <h1>SUPERENALOTTO</h1>
+    <p class="subtitle">Generatore Bilanciato Statistico</p>
+</header>
+
+<main>
+    <div class="controls">
+        <div class="count-row">
+            <span class="count-lbl">Sestine</span>
+            <div class="count-ctrl">
+                <button class="c-btn" id="btn-min" onclick="changeCount(-1)" disabled aria-label="Meno">−</button>
+                <span id="count-val">1</span>
+                <button class="c-btn" id="btn-plu" onclick="changeCount(+1)" aria-label="Più">+</button>
+            </div>
+        </div>
+        <button id="gen-btn" onclick="generate()">🎲 GENERA SESTINA</button>
+    </div>
+
+    <div id="results"></div>
+</main>
+
+<footer>
+    <strong>⚠️ Questo algoritmo è matematicamente inutile.</strong><br>
+    Ogni sestina ha 1 probabilità su 622.614.630 di vincere il jackpot.<br>
+    <span class="prob">Il bilanciamento statistico è basato sulla Legge dei Grandi Numeri,<br>
+    che non si applica a sestine singole. Gioca responsabilmente e non svenarmi.</span>
+</footer>
+
+<script>
+/* ═══════════════════════════════════════════════
+   DATI STATISTICI (approssimati su storico reale)
+═══════════════════════════════════════════════ */
+
+// Numeri con frequenza storica sopra la media
+const FREQUENTI = new Set([
+    85, 74,  6, 55, 16, 22, 86, 13, 37, 77,
+    47,  3, 69, 41, 30, 71, 20, 64,  7, 59
+]);
+
+// Numeri con alto ritardo (assenti da molte estrazioni)
+const RITARDATARI = new Set([
+     4, 87, 19, 73, 26, 82, 31, 66,  8, 78,
+    15, 60, 28, 53, 21, 43, 35, 49, 57, 12
+]);
+
+// Tutto il resto: frequenza nella media
+const MEDI = Array.from({length: 90}, (_, i) => i + 1)
+                  .filter(n => !FREQUENTI.has(n) && !RITARDATARI.has(n));
+
+/* ═══════════════════════════════════════════════
+   STATO
+═══════════════════════════════════════════════ */
+
+let sestinaCount = 1;
+let busy = false;
+
+/* ═══════════════════════════════════════════════
+   CONTROLLO CONTATORE
+═══════════════════════════════════════════════ */
+
+function changeCount(d) {
+    sestinaCount = Math.max(1, Math.min(5, sestinaCount + d));
+    document.getElementById('count-val').textContent = sestinaCount;
+    document.getElementById('btn-min').disabled = sestinaCount === 1;
+    document.getElementById('btn-plu').disabled = sestinaCount === 5;
+    document.getElementById('gen-btn').textContent =
+        sestinaCount === 1 ? '🎲 GENERA SESTINA' : `🎲 GENERA ${sestinaCount} SESTINE`;
+}
+
+/* ═══════════════════════════════════════════════
+   ALGORITMO GENERAZIONE
+═══════════════════════════════════════════════ */
+
+function rnd90() { return Math.floor(Math.random() * 90) + 1; }
+
+function pickFrom(pool, n, used) {
+    const avail = pool.filter(x => !used.has(x));
+    const out = [];
+    while (out.length < n && avail.length) {
+        const i = Math.floor(Math.random() * avail.length);
+        out.push(avail.splice(i, 1)[0]);
+        used.add(out.at(-1));
+    }
+    return out;
+}
+
+function passes(nums) {
+    // Nessun coppia consecutiva
+    for (let i = 0; i < nums.length - 1; i++)
+        if (nums[i + 1] - nums[i] === 1) return false;
+
+    // Somma tra 150 e 250
+    const s = nums.reduce((a, b) => a + b, 0);
+    if (s < 150 || s > 250) return false;
+
+    // Equilibrio pari/dispari: accetta 2/4, 3/3, 4/2
+    const e = nums.filter(n => n % 2 === 0).length;
+    if (e < 2 || e > 4) return false;
+
+    // Almeno 4 decadi distinte su 9
+    if (new Set(nums.map(n => Math.ceil(n / 10))).size < 4) return false;
+
+    return true;
+}
+
+function makeSestina() {
+    const fArr = [...FREQUENTI];
+    const rArr = [...RITARDATARI];
+    const mArr = [...MEDI];
+
+    for (let t = 0; t < 300; t++) {
+        const used = new Set();
+
+        // 30% frequenti → 2 numeri
+        const f = pickFrom(fArr, 2, used);
+        // 30% ritardatari → 2 numeri
+        const r = pickFrom(rArr, 2, used);
+        // 20% medi → 1 numero
+        const m = pickFrom(mArr, 1, used);
+        // 20% casuale puro → 1 numero
+        let c;
+        do { c = rnd90(); } while (used.has(c));
+        used.add(c);
+
+        const all = [...f, ...r, ...m, c];
+        if (all.length < 6) continue;
+
+        const sorted = all.sort((a, b) => a - b);
+        if (passes(sorted))
+            return { numbers: sorted, superstar: rnd90(),
+                     meta: { f, r, m, c: [c] } };
+    }
+
+    // Fallback puro (< 0.5% dei casi: filtri molto stringenti)
+    let sorted, attempts = 0;
+    do {
+        const s = new Set();
+        while (s.size < 6) s.add(rnd90());
+        sorted = [...s].sort((a, b) => a - b);
+    } while (!passes(sorted) && ++attempts < 10000);
+
+    return { numbers: sorted, superstar: rnd90(),
+             meta: { f: [], r: [], m: [], c: sorted } };
+}
+
+/* ═══════════════════════════════════════════════
+   ANIMAZIONE SLOT MACHINE
+═══════════════════════════════════════════════ */
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function spinBall(el, final, isSS = false) {
+    el.classList.add('spin');
+
+    // Tre fasi: veloce → medio → lento
+    const phases = [[38, 16], [80, 8], [160, 4]];
+    for (const [ms, n] of phases) {
+        for (let i = 0; i < n; i++) {
+            el.textContent = String(rnd90()).padStart(2, '0');
+            await wait(ms);
+        }
+    }
+
+    el.classList.remove('spin');
+    el.classList.add('done');
+    if (isSS) el.classList.add('ss');
+    el.textContent = String(final).padStart(2, '0');
+}
+
+/* ═══════════════════════════════════════════════
+   COSTRUZIONE CARD
+═══════════════════════════════════════════════ */
+
+function buildCard(data, idx) {
+    const { numbers, superstar, meta } = data;
+
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    // Intestazione
+    card.innerHTML = `
+        <div class="card-head">
+            <span class="card-lbl">${idx > 1 ? `Sestina #${idx}` : 'Sestina'}</span>
+            <span class="card-badge">Bilanciata</span>
+        </div>`;
+
+    // 6 pallini numerici
+    const row = document.createElement('div');
+    row.className = 'balls-row';
+    const balls = numbers.map(() => {
+        const b = document.createElement('div');
+        b.className = 'ball';
+        b.textContent = '??';
+        row.appendChild(b);
+        return b;
+    });
+    card.appendChild(row);
+
+    // SuperStar
+    const ssRow = document.createElement('div');
+    ssRow.className = 'ss-row';
+    ssRow.innerHTML = '<span class="ss-lbl">⭐ SuperStar</span>';
+    const ssBall = document.createElement('div');
+    ssBall.className = 'ball ss';
+    ssBall.textContent = '??';
+    ssRow.appendChild(ssBall);
+    card.appendChild(ssRow);
+
+    // Tag algoritmo
+    const tags = document.createElement('div');
+    tags.className = 'meta-tags';
+    [
+        [meta.f.length, 'mtag-f', '📈 Frequenti'],
+        [meta.r.length, 'mtag-r', '⏳ Ritardatari'],
+        [meta.m.length, 'mtag-m', '📊 Medi'],
+        [meta.c.length, 'mtag-c', '🎲 Casuali'],
+    ].forEach(([n, cls, lbl]) => {
+        if (!n) return;
+        const t = document.createElement('span');
+        t.className = `mtag ${cls}`;
+        t.textContent = `${n} ${lbl}`;
+        tags.appendChild(t);
+    });
+    card.appendChild(tags);
+
+    // Pulsante copia
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'copy-btn';
+    copyBtn.textContent = '📋 Copia numeri';
+    copyBtn.onclick = () => copyNums(numbers, superstar, copyBtn);
+    card.appendChild(copyBtn);
+
+    return { card, balls, ssBall };
+}
+
+/* ═══════════════════════════════════════════════
+   COPIA NEGLI APPUNTI
+═══════════════════════════════════════════════ */
+
+function copyNums(numbers, superstar, btn) {
+    const text = `${numbers.join(' - ')}   ⭐ SuperStar: ${superstar}`;
+
+    const done = () => {
+        btn.textContent = '✅ Copiato!';
+        btn.classList.add('ok');
+        setTimeout(() => {
+            btn.textContent = '📋 Copia numeri';
+            btn.classList.remove('ok');
+        }, 2200);
+    };
+
+    if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => legacyCopy(text, done));
+    } else {
+        legacyCopy(text, done);
+    }
+}
+
+function legacyCopy(text, cb) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:absolute;left:-9999px;top:0;';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, 99999);
+    try { document.execCommand('copy'); cb(); } catch (_) {}
+    document.body.removeChild(ta);
+}
+
+/* ═══════════════════════════════════════════════
+   ORCHESTRAZIONE PRINCIPALE
+═══════════════════════════════════════════════ */
+
+async function generate() {
+    if (busy) return;
+    busy = true;
+
+    const btn = document.getElementById('gen-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Generando...';
+
+    // Calcola tutti i dati prima di avviare le animazioni
+    const sestine = Array.from({ length: sestinaCount }, makeSestina);
+
+    // Pulisce i risultati precedenti
+    const resultsEl = document.getElementById('results');
+    resultsEl.innerHTML = '';
+
+    // Anima una sestina per volta
+    for (let i = 0; i < sestine.length; i++) {
+        const { card, balls, ssBall } = buildCard(sestine[i], i + 1);
+        resultsEl.appendChild(card);
+
+        // Scrolla alla card appena apparsa
+        await wait(50);
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        // Anima i 6 numeri in sequenza
+        for (let j = 0; j < 6; j++) {
+            await spinBall(balls[j], sestine[i].numbers[j]);
+            await wait(65);
+        }
+
+        // Pausa drammatica → SuperStar
+        await wait(200);
+        await spinBall(ssBall, sestine[i].superstar, true);
+
+        // Respiro prima della prossima sestina
+        if (i < sestine.length - 1) await wait(380);
+    }
+
+    btn.disabled = false;
+    btn.textContent = sestinaCount === 1
+        ? '🎲 GENERA SESTINA'
+        : `🎲 GENERA ${sestinaCount} SESTINE`;
+    busy = false;
+}
+</script>
+</body>
+</html>
